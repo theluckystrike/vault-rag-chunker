@@ -1,0 +1,20 @@
+{
+	"id": "vault-rag-chunker",
+	"name": "Vault RAG Chunker",
+	"version": "1.0.0",
+	"changes": [],
+	"tip": "Open any Markdown note and run Preview RAG chunks for active note to inspect heading breadcrumbs, token counts, and copy or export deterministic JSONL.",
+	"thanks": "Hi, I am Michael, a solo developer in Poland. Vault RAG Chunker is one of over 170 small plugins that I make. Thank you for trying it in your vault.",
+	"related": [
+		{
+			"id": "vault-schema-guard",
+			"name": "Vault Schema Guard",
+			"blurb": "Validate note frontmatter against folder and tag schemas before agents read your vault."
+		},
+		{
+			"id": "mcp-context-packer",
+			"name": "MCP Context Packer",
+			"blurb": "Pack linked vault notes into token-budgeted context bundles for AI tools."
+		}
+	]
+}

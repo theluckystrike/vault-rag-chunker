@@ -1,0 +1,61 @@
+[
+	{
+		"feature": "chunk-preview",
+		"caption": "Preview heading-aware RAG chunks, token counts, breadcrumbs, and code-fence integrity for the active note.",
+		"note": "RAG-Architecture.md",
+		"commands": ["vault-rag-chunker:preview-active-note-chunks"],
+		"wait": 900,
+		"after": "document.querySelector('.modal-close-button')?.click()"
+	},
+	{
+		"feature": "token-presets",
+		"caption": "Switch token ceilings (256, 512, 1024) and overlap presets live inside the preview modal before exporting JSONL.",
+		"note": "RAG-Architecture.md",
+		"commands": ["vault-rag-chunker:preview-active-note-chunks"],
+		"eval": "setTimeout(() => { document.querySelector('.vrc-modal button[data-ceiling=\"256\"]')?.click(); }, 300); void 0;",
+		"wait": 1000,
+		"after": "document.querySelector('.modal-close-button')?.click()"
+	},
+	{
+		"feature": "settings-panel",
+		"caption": "Configure token ceiling, overlap, export folder, and Pro batch corpus filters in Settings.",
+		"note": "RAG-Architecture.md",
+		"eval": "app.setting.open(); app.setting.openTabById('vault-rag-chunker'); void 0;",
+		"wait": 800,
+		"after": "app.setting.close(); void 0;"
+	},
+	{
+		"feature": "what-pro-adds",
+		"caption": "Try batch corpus compilation, incremental content-hash diffing, secret filters, and token histograms in What Pro adds.",
+		"note": "RAG-Architecture.md",
+		"commands": ["vault-rag-chunker:what-pro-adds"],
+		"wait": 800,
+		"after": "document.querySelector('.modal-close-button')?.click()"
+	},
+	{
+		"feature": "demo",
+		"caption": "Open the Chunk Preview modal, switch token ceiling presets, and export deterministic JSONL.",
+		"frames": [
+			{
+				"note": "RAG-Architecture.md",
+				"hold": 900
+			},
+			{
+				"commands": ["vault-rag-chunker:preview-active-note-chunks"],
+				"hold": 1200
+			},
+			{
+				"eval": "document.querySelector('.vrc-modal button[data-ceiling=\"256\"]')?.click();",
+				"hold": 1000
+			},
+			{
+				"eval": "document.querySelector('.vrc-modal button[data-overlap=\"32\"]')?.click();",
+				"hold": 1000
+			},
+			{
+				"eval": "document.querySelector('.vrc-modal .vrc-export-btn')?.click();",
+				"hold": 1200
+			}
+		]
+	}
+]
