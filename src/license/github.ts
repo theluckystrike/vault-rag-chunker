@@ -1,6 +1,6 @@
 
 export const TIER2_CUTOFF_MS = Date.parse('2026-12-04T00:00:00Z');
-export const PRO_SPONSOR_CHECKOUT_URL_V2 = 'https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565';
+export const PRO_SPONSOR_CHECKOUT_URL_V2 = 'https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690565&frequency=one-time';
 export const PRO_MONTHLY_CHECKOUT_URL_V2 = 'https://github.com/sponsors/theluckystrike/sponsorships?tier_id=690564&frequency=recurring';
 
 // GitHub Sponsors as the Pro check, host-free (fetch is injected as HttpClient).
@@ -93,6 +93,7 @@ export const COPY_TAG = 'all';
  * button opens this tier directly, in the same form as the notemods.com /pro/ links.
  */
 export const ONE_TIME_TIER = { login: 'theluckystrike', tierId: 690565, usd: 29 } as const;
+export const MONTHLY_TIER = { login: 'theluckystrike', tierId: 690564, usd: 9 } as const;
 
 /**
  * The Sponsor URL. With cfg.source it adds metadata_source, which GitHub puts in the metadata column of the
@@ -119,6 +120,23 @@ export function sponsorUrl(cfg: SponsorsConfig, copyTag?: string): string {
 	if (oneTime) params.push('frequency=one-time');
 	if (/[A-Za-z0-9]/.test(source)) params.push(`metadata_source=${`${source.slice(0, Math.max(0, 100 - tag.length))}${tag}`.slice(0, 100)}`);
 	return params.length > 0 ? `${base}?${params.join('&')}` : base;
+}
+
+/**
+ * The monthly Sponsor URL ($9/mo recurring, cancel anytime).
+ */
+export function monthlySponsorUrl(cfg: SponsorsConfig, copyTag?: string): string {
+	const profile = `https://github.com/sponsors/${cfg.sponsorLogin}`;
+	const clean = (v: string) => v.replace(/[^A-Za-z0-9_-]/g, '-');
+	const tag = /[A-Za-z0-9]/.test(clean(copyTag ?? '')) ? `-${clean(copyTag ?? '')}` : '';
+	const source = clean(cfg.source ?? '');
+	const tier = cfg.minMonthlyUsd > 0 && cfg.sponsorLogin.toLowerCase() === MONTHLY_TIER.login && cfg.minMonthlyUsd <= MONTHLY_TIER.usd;
+	const base = tier ? `${profile}/sponsorships` : profile;
+	const params: string[] = [];
+	if (tier) params.push(`tier_id=${MONTHLY_TIER.tierId}`);
+	params.push('frequency=recurring');
+	if (/[A-Za-z0-9]/.test(source)) params.push(`metadata_source=${`${source.slice(0, Math.max(0, 100 - tag.length))}${tag}`.slice(0, 100)}`);
+	return `${base}?${params.join('&')}`;
 }
 
 // ---------- device flow ----------

@@ -126,6 +126,7 @@ export default class VaultRagChunkerPlugin extends Plugin {
 			modal.close();
 		}
 		this.openModals.clear();
+		this.isCompiling = false;
 		this.pro = null;
 		resetPro();
 	}
@@ -196,10 +197,23 @@ export default class VaultRagChunkerPlugin extends Plugin {
 		return this.writeVaultFile(outPath, serializeChunksToJsonl(chunks));
 	}
 
+	private async safeReadFile(file: TFile): Promise<string | null> {
+		try {
+			const content = await this.app.vault.cachedRead(file);
+			return typeof content === 'string' ? content : null;
+		} catch {
+			return null;
+		}
+	}
+
 	async openActiveNotePreview(): Promise<void> {
 		const file = this.getActiveMarkdownFile();
 		if (!file) return;
-		const content = await this.app.vault.cachedRead(file);
+		const content = await this.safeReadFile(file);
+		if (content === null) {
+			new Notice(`Could not read ${file.path}.`);
+			return;
+		}
 		const modal = this.trackModal(
 			new ChunkPreviewModal(this.app, {
 				sourcePath: file.path,
@@ -215,7 +229,11 @@ export default class VaultRagChunkerPlugin extends Plugin {
 	async copyActiveNoteJsonl(): Promise<void> {
 		const file = this.getActiveMarkdownFile();
 		if (!file) return;
-		const content = await this.app.vault.cachedRead(file);
+		const content = await this.safeReadFile(file);
+		if (content === null) {
+			new Notice(`Could not read ${file.path}.`);
+			return;
+		}
 		const proActive = isPro();
 		const res = chunkMarkdownNote({
 			sourcePath: file.path,
@@ -244,7 +262,11 @@ export default class VaultRagChunkerPlugin extends Plugin {
 	async exportActiveNoteJsonl(): Promise<void> {
 		const file = this.getActiveMarkdownFile();
 		if (!file) return;
-		const content = await this.app.vault.cachedRead(file);
+		const content = await this.safeReadFile(file);
+		if (content === null) {
+			new Notice(`Could not read ${file.path}.`);
+			return;
+		}
 		const proActive = isPro();
 		const res = chunkMarkdownNote({
 			sourcePath: file.path,
@@ -309,11 +331,15 @@ export default class VaultRagChunkerPlugin extends Plugin {
 			let redactedCount = 0;
 
 			for (const file of files) {
+				if (!file || typeof file.path !== 'string') continue;
 				// Pre-filter by folder and exportFolder before reading file contents.
 				if (!matchesCorpusScope(file.path, [], includeFolders, [], exportFolder)) {
 					continue;
 				}
-				const content = await this.app.vault.cachedRead(file);
+				const content = await this.safeReadFile(file);
+				if (content === null) {
+					continue;
+				}
 				if (includeTags.length > 0) {
 					const tags = extractNoteTags(content);
 					if (!matchesCorpusScope(file.path, tags, includeFolders, includeTags, exportFolder)) {

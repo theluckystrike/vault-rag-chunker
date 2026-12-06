@@ -24,7 +24,7 @@ export const SPONSORS: SponsorsConfig = {
 export const PRO_UI = {
 	proSummary:
 		'Pro adds batch folder, tag, and vault RAG corpus compilation to deterministic JSONL and Markdown chunk packs, incremental content-hash diffing, secret and frontmatter field exclusion filters, and a chunk-size distribution histogram.',
-	priceText: 'Sponsor $9 a month, or $29 once. When you have paid $29 in total, Pro stays on.',
+	priceText: 'Sponsor $29 once for lifetime Pro, or $9/mo (cancel anytime). When you have paid $29 in total, Pro stays on.',
 };
 
 export const BATCH_CORPUS_PRO_LEAD = `Batch folder, tag, and vault RAG corpus compilation is a ${PRO_LABEL} feature.`;

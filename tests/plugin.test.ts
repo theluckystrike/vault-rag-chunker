@@ -3,10 +3,17 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { App, TFile } from 'obsidian-test-mocks/obsidian';
 import type { SponsorsManager } from '../src/license/index';
-import { missingGates } from '../src/license/github-obsidian';
+import {
+	PRO_MONTHLY_CHECKOUT_URL_V2,
+	PRO_SPONSOR_CHECKOUT_URL_V2,
+	TIER2_CUTOFF_MS,
+	monthlySponsorUrl,
+	sponsorUrl,
+} from '../src/license/github';
+import { PRO_VALUE_HEADLINE, missingGates } from '../src/license/github-obsidian';
 import VaultRagChunkerPlugin from '../src/main';
 import { PRO_FEATURES } from '../src/pro-features';
-import { PLUGIN_ID, bindPro, proGoUrl, resetPro } from '../src/pro';
+import { PLUGIN_ID, SPONSORS, bindPro, proGoUrl, resetPro } from '../src/pro';
 import { DEFAULT_SETTINGS, VaultRagChunkerSettingTab, normalizeSettings } from '../src/settings';
 import { whatProFeatures } from '../src/what-pro';
 
@@ -122,6 +129,49 @@ describe('VaultRagChunkerPlugin settings, Pro gates, and What Pro adds', () => {
 		const updatedPacks = app.vault.getMarkdownFiles().filter((f) => f.path.startsWith('RAG-Exports/chunks/'));
 		expect(updatedPacks.length).toBe(2);
 		expect(app.vault.getAbstractFileByPath('RAG-Exports/corpus-delta.jsonl')).toBeTruthy();
+
+		plugin.onunload();
+	});
+
+	it('exposes dual $29 lifetime and $9/mo recurring checkout URLs with TIER2_CUTOFF_MS and 278+ copy', () => {
+		expect(TIER2_CUTOFF_MS).toBe(Date.parse('2026-12-04T00:00:00Z'));
+		expect(PRO_SPONSOR_CHECKOUT_URL_V2).toContain('tier_id=690565&frequency=one-time');
+		expect(PRO_MONTHLY_CHECKOUT_URL_V2).toContain('tier_id=690564&frequency=recurring');
+		expect(sponsorUrl({ ...SPONSORS, source: PLUGIN_ID })).toContain('tier_id=690565&frequency=one-time');
+		expect(monthlySponsorUrl({ ...SPONSORS, source: PLUGIN_ID })).toContain('tier_id=690564&frequency=recurring');
+		expect(PRO_VALUE_HEADLINE).toContain('278+');
+	});
+
+	it('skips unreadable files defensively during batch corpus compilation', async () => {
+		resetPro();
+		const app = App.createConfigured__();
+		const manifest = JSON.parse(readFileSync(join(PRODUCT_DIR, 'manifest.json'), 'utf8'));
+		const plugin = new VaultRagChunkerPlugin(app as never, manifest);
+		await plugin.onload();
+
+		bindPro({
+			isPro: () => true,
+			onChange: () => () => undefined,
+		} as unknown as SponsorsManager);
+
+		await app.vault.createFolder('Docs');
+		await app.vault.create('Docs/Good.md', '## Good\nReadable content.\n');
+		await app.vault.create('Docs/Broken.md', '## Broken\nWill throw.\n');
+
+		const origCachedRead = app.vault.cachedRead.bind(app.vault);
+		app.vault.cachedRead = async (file: TFile) => {
+			if (file.path === 'Docs/Broken.md') {
+				throw new Error('ENOENT');
+			}
+			return origCachedRead(file);
+		};
+
+		await plugin.compileBatchCorpus();
+		const corpusFile = app.vault.getAbstractFileByPath('RAG-Exports/corpus.jsonl') as TFile;
+		expect(corpusFile).toBeTruthy();
+		const jsonl = await app.vault.read(corpusFile);
+		expect(jsonl).toContain('Docs/Good.md');
+		expect(jsonl).not.toContain('Docs/Broken.md');
 
 		plugin.onunload();
 	});

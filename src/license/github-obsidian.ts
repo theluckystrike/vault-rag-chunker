@@ -2,7 +2,7 @@
 // device-local state, the "Get Pro" settings rows and a Pro guard.
 // Products import it as the ./github-obsidian entry of this package.
 import { Notice, requestUrl, type App, type Component, type RequestUrlResponsePromise, type Setting, type SettingDefinitionItem } from 'obsidian';
-import { ACCESS_TOKEN_URL, COPY_TAG, DEVICE_CODE_URL, GRAPHQL_URL, sponsorUrl, type DeviceCode, type SponsorsConfig } from './github';
+import { ACCESS_TOKEN_URL, COPY_TAG, DEVICE_CODE_URL, GRAPHQL_URL, monthlySponsorUrl, sponsorUrl, type DeviceCode, type SponsorsConfig } from './github';
 import { SponsorsManager, type SponsorsState, type SponsorsStateStore, type TokenStore, type TrialStore } from './sponsors';
 import type { HttpClient, HttpRequest, HttpResponse } from './types';
 
@@ -175,12 +175,23 @@ export function showProNotice(pro: SponsorsManager | null, lead: string): Notice
 	const text = proNeededText(pro, lead);
 	if (!pro || proNoticeKind(pro) !== 'pitch') return new Notice(text);
 	const url = sponsorUrl(pro.config, COPY_TAG);
+	const monthlyUrl = monthlySponsorUrl(pro.config, COPY_TAG);
 	const fragment = createFragment((f) => {
 		f.createSpan({ text });
-		// The button sits on its own line under the text.
+		// The buttons sit on their own line under the text.
 		const row = f.createDiv();
-		const button = row.createEl('button', { text: 'Sponsor on GitHub', cls: 'mod-cta pf-pro-notice-sponsor' });
+		const button = row.createEl('button', {
+			text: pro.config.oneTimeUsd > 0 ? `Sponsor $${pro.config.oneTimeUsd} lifetime` : 'Sponsor on GitHub',
+			cls: 'mod-cta pf-pro-notice-sponsor',
+		});
 		button.addEventListener('click', () => openUrl(url));
+		if (pro.config.minMonthlyUsd > 0) {
+			const monthlyBtn = row.createEl('button', {
+				text: `Sponsor $${pro.config.minMonthlyUsd}/mo (cancel anytime)`,
+				cls: 'pf-pro-notice-monthly',
+			});
+			monthlyBtn.addEventListener('click', () => openUrl(monthlyUrl));
+		}
 		if (typeof pro.trialAvailable === 'function' && pro.trialAvailable()) {
 			const start = row.createEl('button', { text: START_TRIAL_TEXT, cls: 'pf-pro-notice-trial' });
 			start.addEventListener('click', () => {
@@ -230,10 +241,17 @@ export function fillGetProSetting(setting: Setting, pro: SponsorsManager, ui: Sp
 	setting.setDesc(`${trial === '' ? '' : `${trial} `}${ui.proSummary} ${ui.priceText} ${CATALOG_TEXT} Sponsor on GitHub, then sign in below with the same GitHub account.`);
 	setting.addButton((b) =>
 		b
-			.setButtonText('Sponsor on GitHub')
+			.setButtonText(pro.config.oneTimeUsd > 0 ? `Sponsor $${pro.config.oneTimeUsd} lifetime` : 'Sponsor on GitHub')
 			.setCta()
 			.onClick(() => openUrl(sponsorUrl(pro.config, COPY_TAG))),
 	);
+	if (pro.config.minMonthlyUsd > 0) {
+		setting.addButton((b) =>
+			b
+				.setButtonText(`Sponsor $${pro.config.minMonthlyUsd}/mo (cancel anytime)`)
+				.onClick(() => openUrl(monthlySponsorUrl(pro.config, COPY_TAG))),
+		);
+	}
 	if (typeof pro.trialAvailable === 'function' && pro.trialAvailable()) {
 		setting.addButton((b) =>
 			b.setButtonText(START_TRIAL_TEXT).onClick(() => {

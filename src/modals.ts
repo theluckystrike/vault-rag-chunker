@@ -11,7 +11,7 @@ import {
 	type CorpusDiffResult,
 	type RagChunk,
 } from './chunker-core';
-import { PLUGIN_ID, PRO_UI, isPro } from './pro';
+import { PLUGIN_ID, PRO_UI, isPro, onProChange } from './pro';
 import type { VaultRagChunkerSettings } from './settings';
 
 export interface ChunkPreviewOptions {
@@ -30,6 +30,18 @@ export class ChunkPreviewModal extends Modal {
 	private maxTokens: number;
 	private overlapTokens: number;
 	private lastResult: ChunkNoteResult | null = null;
+	private isOpen = false;
+	private stopProChange: (() => void) | null = null;
+	private readonly handleKeyDown = (evt: KeyboardEvent): void => {
+		if (evt.metaKey || evt.ctrlKey || evt.altKey) return;
+		const target = evt.target as HTMLElement | null;
+		const tag = target?.tagName?.toUpperCase() ?? '';
+		if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+		if (evt.key === 'c' || evt.key === 'C') {
+			evt.preventDefault();
+			this.copyChunksToClipboard();
+		}
+	};
 
 	constructor(app: App, private readonly options: ChunkPreviewOptions) {
 		super(app);
@@ -38,13 +50,42 @@ export class ChunkPreviewModal extends Modal {
 	}
 
 	onOpen(): void {
+		this.isOpen = true;
 		this.modalEl.addClass('vrc-modal');
+		this.modalEl.setAttribute('aria-label', `RAG chunks for ${this.options.sourcePath}`);
+		this.modalEl.addEventListener('keydown', this.handleKeyDown);
+		this.stopProChange = onProChange(() => {
+			if (this.isOpen) this.render();
+		});
 		this.setTitle(`RAG chunks: ${this.options.sourcePath}`);
 		this.render();
 	}
 
 	onClose(): void {
+		this.isOpen = false;
+		this.modalEl.removeEventListener('keydown', this.handleKeyDown);
+		this.stopProChange?.();
+		this.stopProChange = null;
 		this.contentEl.empty();
+	}
+
+	private copyChunksToClipboard(): void {
+		const chunks = this.lastResult?.chunks ?? [];
+		const jsonl = serializeChunksToJsonl(chunks);
+		if (!jsonl) {
+			new Notice('No chunks to copy.');
+			return;
+		}
+		void navigator.clipboard.writeText(jsonl).then(
+			() => {
+				if (this.options.settings.showConfirmationNotices) {
+					new Notice(`Copied ${chunks.length} chunk(s) as JSONL.`);
+				}
+			},
+			() => {
+				new Notice('Could not write JSONL to clipboard.');
+			},
+		);
 	}
 
 	private compute(): ChunkNoteResult {
@@ -67,7 +108,13 @@ export class ChunkPreviewModal extends Modal {
 		const wrap = containerEl.createDiv({ cls: 'vrc-histogram' });
 		wrap.createEl('h4', { text: 'Token distribution', cls: 'vrc-section-title' });
 		for (const bucket of buckets) {
-			const row = wrap.createDiv({ cls: 'vrc-hist-row' });
+			const row = wrap.createDiv({
+				cls: 'vrc-hist-row',
+				attr: {
+					role: 'img',
+					'aria-label': `${bucket.label}: ${bucket.count} chunks (${bucket.percent}%)`,
+				},
+			});
 			row.createSpan({ text: bucket.label, cls: 'vrc-hist-label' });
 			const track = row.createDiv({ cls: 'vrc-hist-track' });
 			const fill = track.createDiv({ cls: 'vrc-hist-fill' });
@@ -85,14 +132,24 @@ export class ChunkPreviewModal extends Modal {
 		// Interactive ceiling & overlap controls
 		const controls = contentEl.createDiv({ cls: 'vrc-controls' });
 
-		const ceilingGroup = controls.createDiv({ cls: 'vrc-control-group' });
+		const ceilingGroup = controls.createDiv({
+			cls: 'vrc-control-group',
+			attr: { role: 'group', 'aria-label': 'Token ceiling presets' },
+		});
 		ceilingGroup.createSpan({ text: 'Token ceiling:', cls: 'vrc-control-label' });
-		for (const preset of TOKEN_PRESETS) {
+		const ceilingBtns: HTMLButtonElement[] = [];
+		for (const [idx, preset] of TOKEN_PRESETS.entries()) {
+			const isActive = preset === this.maxTokens;
 			const btn = ceilingGroup.createEl('button', {
 				text: String(preset),
-				cls: preset === this.maxTokens ? 'vrc-pill is-active' : 'vrc-pill',
-				attr: { type: 'button', 'data-ceiling': String(preset) },
+				cls: isActive ? 'vrc-pill is-active' : 'vrc-pill',
+				attr: {
+					type: 'button',
+					'data-ceiling': String(preset),
+					'aria-pressed': isActive ? 'true' : 'false',
+				},
 			});
+			ceilingBtns.push(btn);
 			btn.addEventListener('click', () => {
 				this.maxTokens = preset;
 				if (this.overlapTokens >= this.maxTokens) {
@@ -100,24 +157,49 @@ export class ChunkPreviewModal extends Modal {
 				}
 				this.render();
 			});
+			btn.addEventListener('keydown', (evt) => {
+				if (evt.key !== 'ArrowRight' && evt.key !== 'ArrowLeft') return;
+				evt.preventDefault();
+				const delta = evt.key === 'ArrowRight' ? 1 : -1;
+				ceilingBtns[(idx + delta + ceilingBtns.length) % ceilingBtns.length]?.focus();
+			});
 		}
 
-		const overlapGroup = controls.createDiv({ cls: 'vrc-control-group' });
+		const overlapGroup = controls.createDiv({
+			cls: 'vrc-control-group',
+			attr: { role: 'group', 'aria-label': 'Overlap presets' },
+		});
 		overlapGroup.createSpan({ text: 'Overlap:', cls: 'vrc-control-label' });
-		for (const preset of OVERLAP_PRESETS) {
+		const overlapBtns: HTMLButtonElement[] = [];
+		for (const [idx, preset] of OVERLAP_PRESETS.entries()) {
+			const isActive = preset === this.overlapTokens;
 			const btn = overlapGroup.createEl('button', {
 				text: String(preset),
-				cls: preset === this.overlapTokens ? 'vrc-pill is-active' : 'vrc-pill',
-				attr: { type: 'button', 'data-overlap': String(preset) },
+				cls: isActive ? 'vrc-pill is-active' : 'vrc-pill',
+				attr: {
+					type: 'button',
+					'data-overlap': String(preset),
+					'aria-pressed': isActive ? 'true' : 'false',
+				},
 			});
+			overlapBtns.push(btn);
 			btn.addEventListener('click', () => {
 				this.overlapTokens = preset;
 				this.render();
 			});
+			btn.addEventListener('keydown', (evt) => {
+				if (evt.key !== 'ArrowRight' && evt.key !== 'ArrowLeft') return;
+				evt.preventDefault();
+				const delta = evt.key === 'ArrowRight' ? 1 : -1;
+				overlapBtns[(idx + delta + overlapBtns.length) % overlapBtns.length]?.focus();
+			});
 		}
 
 		// Summary metrics bar
-		const statsRow = contentEl.createDiv({ cls: 'vrc-stats-row' });
+		const statsRow = contentEl.createDiv({
+			cls: 'vrc-stats-row',
+			attr: { role: 'status', 'aria-live': 'polite' },
+		});
 		statsRow.createSpan({ text: `Chunks: ${result.stats.count}`, cls: 'vrc-stat' });
 		statsRow.createSpan({ text: `Min: ${result.stats.minTokens}`, cls: 'vrc-stat' });
 		statsRow.createSpan({ text: `Avg: ${result.stats.avgTokens}`, cls: 'vrc-stat' });
@@ -132,28 +214,17 @@ export class ChunkPreviewModal extends Modal {
 		});
 
 		// Primary action buttons
-		const actions = contentEl.createDiv({ cls: 'vrc-actions' });
+		const actions = contentEl.createDiv({
+			cls: 'vrc-actions',
+			attr: { role: 'toolbar', 'aria-label': 'Chunk export actions' },
+		});
 		const copyBtn = actions.createEl('button', {
 			text: 'Copy JSONL',
 			cls: 'mod-cta vrc-copy-btn',
-			attr: { type: 'button' },
+			attr: { type: 'button', 'aria-label': 'Copy all chunks as JSONL' },
 		});
 		copyBtn.addEventListener('click', () => {
-			const jsonl = serializeChunksToJsonl(this.lastResult?.chunks ?? []);
-			if (!jsonl) {
-				new Notice('No chunks to copy.');
-				return;
-			}
-			void navigator.clipboard.writeText(jsonl).then(
-				() => {
-					if (this.options.settings.showConfirmationNotices) {
-						new Notice(`Copied ${result.chunks.length} chunk(s) as JSONL.`);
-					}
-				},
-				() => {
-					new Notice('Could not write JSONL to clipboard.');
-				},
-			);
+			this.copyChunksToClipboard();
 		});
 
 		const exportBtn = actions.createEl('button', {
@@ -186,7 +257,10 @@ export class ChunkPreviewModal extends Modal {
 		if (isPro()) { this.renderHistogram(contentEl, result.chunks); }
 
 		// Chunk cards list
-		const list = contentEl.createDiv({ cls: 'vrc-chunk-list' });
+		const list = contentEl.createDiv({
+			cls: 'vrc-chunk-list',
+			attr: { role: 'list', 'aria-label': 'Generated RAG chunks' },
+		});
 		if (result.chunks.length === 0) {
 			list.createEl('p', {
 				text: 'This note has no body content to chunk.',
@@ -196,7 +270,7 @@ export class ChunkPreviewModal extends Modal {
 			result.chunks.forEach((chunk, index) => {
 				const card = list.createDiv({
 					cls: 'vrc-chunk-card',
-					attr: { 'data-chunk-index': String(index) },
+					attr: { 'data-chunk-index': String(index), role: 'listitem' },
 				});
 				const header = card.createDiv({ cls: 'vrc-chunk-header' });
 				header.createSpan({ text: `#${index + 1}`, cls: 'vrc-chunk-num' });
@@ -249,11 +323,15 @@ export class BatchCorpusModal extends Modal {
 
 	onOpen(): void {
 		this.modalEl.addClass('vrc-modal');
+		this.modalEl.setAttribute('aria-label', 'Batch RAG corpus compiled');
 		this.setTitle('Batch RAG corpus compiled');
 		const { contentEl } = this;
 		contentEl.empty();
 
-		const stats = contentEl.createDiv({ cls: 'vrc-stats-row' });
+		const stats = contentEl.createDiv({
+			cls: 'vrc-stats-row',
+			attr: { role: 'status', 'aria-live': 'polite' },
+		});
 		stats.createSpan({ text: `Notes: ${this.summary.notesScanned}`, cls: 'vrc-stat' });
 		stats.createSpan({ text: `Chunks: ${this.summary.totalChunks}`, cls: 'vrc-stat' });
 		stats.createSpan({ text: `Added: ${this.summary.diff.added.length}`, cls: 'vrc-stat' });
