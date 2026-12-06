@@ -358,4 +358,24 @@ describe('JSONL, Markdown pack, diffing, histogram, and scope helpers', () => {
 		expect(redactSecrets('bad regex test', ['[unclosed']).redactedCount).toBe(0);
 		expect(extractNoteTags('---\ntags: [rag, ai]\n---\nBody #eval\n```\n#ignored\n```')).toEqual(['ai', 'eval', 'rag']);
 	});
+
+	it('handles BOM-prefixed frontmatter, quoted commas in YAML arrays, inline code tags, and CJK sentence splitting', () => {
+		const bomNote = '\uFEFF---  \ntitle: "Ops, Notes"\naliases: ["Alpha, Beta", Gamma]\n---  \nUse `#not-a-tag` and ``#also-ignored`` with #real-tag.';
+		const fm = parseFrontmatter(bomNote);
+		expect(fm.hasFrontmatter).toBe(true);
+		expect(fm.metadata.aliases).toEqual(['Alpha, Beta', 'Gamma']);
+		expect(extractNoteTags(bomNote)).toEqual(['real-tag']);
+
+		const cjkLine = Array.from({ length: 12 }, (_, i) => `这是第${i + 1}句用于测试本地中文分块切分的句子。`).join('');
+		const cjkRes = chunkMarkdownNote({
+			sourcePath: 'Notes/CJK.md',
+			content: `## 中文测试\n${cjkLine}`,
+			maxTokens: 64,
+			overlapTokens: 0,
+		});
+		expect(cjkRes.chunks.length).toBeGreaterThan(1);
+		for (const chunk of cjkRes.chunks) {
+			expect(chunk.tokens).toBeLessThanOrEqual(64);
+		}
+	});
 });

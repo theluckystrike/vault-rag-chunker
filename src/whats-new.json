@@ -1,8 +1,11 @@
 {
 	"id": "vault-rag-chunker",
 	"name": "Vault RAG Chunker",
-	"version": "1.0.0",
-	"changes": [],
+	"version": "1.1.1",
+	"changes": [
+		"Hardened frontmatter parsing for UTF-8 BOMs, trailing fence whitespace, and quoted commas inside inline YAML arrays.",
+		"Ignored inline code spans during tag extraction and added CJK sentence boundary splitting for long prose chunks."
+	],
 	"tip": "Open any Markdown note and run Preview RAG chunks for active note to inspect heading breadcrumbs, token counts, and copy or export deterministic JSONL.",
 	"thanks": "Hi, I am Michael, a solo developer in Poland. Vault RAG Chunker is one of over 170 small plugins that I make. Thank you for trying it in your vault.",
 	"related": [

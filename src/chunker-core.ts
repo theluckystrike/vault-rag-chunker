@@ -153,6 +153,31 @@ export function estimateTokens(text: string): number {
 	return tokens;
 }
 
+function splitYamlInlineList(inner: string): string[] {
+	const items: string[] = [];
+	let current = '';
+	let quote: '"' | "'" | null = null;
+	for (let i = 0; i < inner.length; i++) {
+		const ch = inner[i] ?? '';
+		if (quote) {
+			current += ch;
+			if (ch === quote && (quote === "'" || inner[i - 1] !== '\\')) {
+				quote = null;
+			}
+		} else if (ch === '"' || ch === "'") {
+			quote = ch;
+			current += ch;
+		} else if (ch === ',') {
+			items.push(current);
+			current = '';
+		} else {
+			current += ch;
+		}
+	}
+	if (current.length > 0) items.push(current);
+	return items;
+}
+
 function parseYamlScalar(raw: string): unknown {
 	const v = raw.trim();
 	if (v === '' || v === 'null' || v === '~') return null;
@@ -166,18 +191,19 @@ function parseYamlScalar(raw: string): unknown {
 	if (v.startsWith('[') && v.endsWith(']')) {
 		const inner = v.slice(1, -1).trim();
 		if (!inner) return [];
-		return inner.split(',').map((item) => parseYamlScalar(item));
+		return splitYamlInlineList(inner).map((item) => parseYamlScalar(item));
 	}
 	return v;
 }
 
 /** Parses leading YAML frontmatter into a plain metadata object and returns the remaining body. */
 export function parseFrontmatter(content: string): ParsedFrontmatter {
-	const lineEnding = detectLineEnding(content);
-	const normalized = content.replace(/\r\n/g, '\n');
-	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
+	const withoutBom = content.startsWith('\uFEFF') ? content.slice(1) : content;
+	const lineEnding = detectLineEnding(withoutBom);
+	const normalized = withoutBom.replace(/\r\n/g, '\n');
+	const match = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(normalized);
 	if (!match) {
-		return { metadata: {}, body: content, hasFrontmatter: false, lineEnding };
+		return { metadata: {}, body: withoutBom, hasFrontmatter: false, lineEnding };
 	}
 
 	const yamlBlock = match[1] ?? '';
@@ -449,8 +475,8 @@ function splitLongProse(text: string, maxTokens: number): string[] {
 			pieces.push(line);
 			return;
 		}
-		// Split by sentences without regex lookbehind for iOS < 16.4 compatibility.
-		const sentences = (line.match(/[^.!?]+[.!?]*/g) ?? [])
+		// Split by Latin or CJK sentences without regex lookbehind for iOS < 16.4 compatibility.
+		const sentences = (line.match(/[^.!?。！？]+[.!?。！？]*/g) ?? [])
 			.map((s) => s.trim())
 			.filter(Boolean);
 
@@ -867,7 +893,10 @@ export function extractNoteTags(content: string): string[] {
 		}
 	}
 
-	const bodyNoCode = parsed.body.replace(/\r\n/g, '\n').replace(/^\s{0,3}(`{3,}|~{3,})[\s\S]*?^\s{0,3}\1\s*$/gm, '');
+	const bodyNoCode = parsed.body
+		.replace(/\r\n/g, '\n')
+		.replace(/^\s{0,3}(`{3,}|~{3,})[\s\S]*?^\s{0,3}\1\s*$/gm, '')
+		.replace(/(`+)[\s\S]*?\1/g, '');
 	for (const m of bodyNoCode.matchAll(/(?:^|[\s(])#([A-Za-z][A-Za-z0-9_/-]*)/g)) {
 		if (m[1]) tags.add(m[1]);
 	}
